@@ -59,6 +59,20 @@ or install `make` using `Chocolatey` by running the command `choco install make`
 and then run necessary `make` commands
 from [Git Bash](https://git-scm.com/downloads) or [Cygwin](https://www.cygwin.com/install.html).
 
+#### For Development
+
+For testing Makefile on both Windows and Linux, use the following commands:
+
+```bash
+# Windows
+docker build -f test-makefile-windows.dockerfile -t test-makefile-windows . && \
+docker run --name test-makefile-windows test-makefile-windows
+
+# Linux
+docker build -f test-makefile-linux.dockerfile -t test-makefile-linux . && \
+docker run --name test-makefile-linux test-makefile-linux
+```
+
 ### Running Using Only Necessary Software
 
 For running OpenToonix using only necessary software,
