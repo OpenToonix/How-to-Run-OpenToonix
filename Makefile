@@ -3,7 +3,15 @@
 
 # Default to Linux or Windows based on the environment
 UNAME_S := $(shell uname -s)
+ifeq ($(OS),Windows_NT)
+SHELL := powershell.exe
+.SHELLFLAGS := -NoProfile -ExecutionPolicy Bypass -Command
+export PSModulePath := C:\Windows\System32\WindowsPowerShell\v1.0\Modules
+endif
 CORRETTO_VERSION := 17
+NVM_RELEASE_API := https://api.github.com/repos/nvm-windows/nvm/releases/latest
+NVM_INSTALLER_PATTERN := nvm-*-x64-setup.exe
+NVM_SIGNER := Author Software Inc.
 RED5_VERSION := 1.3.25
 RED5_FILENAME := red5-server-${RED5_VERSION}.zip
 
@@ -28,8 +36,8 @@ install: install-jdk install-node install-red5
 install-jdk:
 ifeq ($(OS),Windows_NT)
 	@echo "Installing Amazon Corretto 17 (Windows)..."
-	curl -LO "https://corretto.aws/downloads/latest/amazon-corretto-${CORRETTO_VERSION}-x64-windows-jdk.msi"
-	msiexec.exe /i amazon-corretto-$(CORRETTO_VERSION)-x64-windows-jdk.msi /qn
+	curl.exe -fLO "https://corretto.aws/downloads/latest/amazon-corretto-$(CORRETTO_VERSION)-x64-windows-jdk.msi"
+	@$$process = Start-Process -FilePath 'msiexec.exe' -ArgumentList '/i', 'amazon-corretto-$(CORRETTO_VERSION)-x64-windows-jdk.msi', '/qn', '/norestart' -Wait -PassThru; if ($$process.ExitCode -ne 0) { throw 'Amazon Corretto 17 installation failed with exit code ' + $$process.ExitCode }
 	@echo "Amazon Corretto 17 installed (Windows)."
 else
 	@if [ "$(UNAME_S)" = "Linux" ]; then \
@@ -46,12 +54,10 @@ endif
 install-node:
 ifeq ($(OS),Windows_NT)
 	@echo "Installing NVM for Windows..."
-	curl -LO "https://github.com/coreybutler/nvm-windows/releases/latest/download/nvm-setup.exe"
-	@powershell -NoProfile -ExecutionPolicy Bypass -Command "Invoke-WebRequest -Uri 'https://github.com/coreybutler/nvm-windows/releases/latest/download/nvm-setup.exe' -OutFile 'nvm-setup.exe'"
-	@powershell -NoProfile -ExecutionPolicy Bypass -Command "Start-Process -FilePath './nvm-setup.exe' -ArgumentList '/SILENT','/NORESTART','/SUPPRESSMSGBOXES' -Wait"
+	@$$release = Invoke-RestMethod -Uri '$(NVM_RELEASE_API)'; $$asset = $$release.assets | Where-Object { $$_.name -like '$(NVM_INSTALLER_PATTERN)' } | Select-Object -First 1; if (!$$asset) { throw 'No x64 NVM setup installer found in the latest release' }; if ($$asset.digest -notmatch '^sha256:([0-9a-fA-F]{64})$$') { throw 'No SHA-256 digest provided for the NVM installer' }; $$expectedHash = $$Matches[1]; Invoke-WebRequest -Uri $$asset.browser_download_url -OutFile $$asset.name; $$sha256 = [System.Security.Cryptography.SHA256]::Create(); $$stream = [System.IO.File]::OpenRead([System.IO.Path]::GetFullPath($$asset.name)); $$actualHash = [System.BitConverter]::ToString($$sha256.ComputeHash($$stream)).Replace('-', '').ToLowerInvariant(); $$stream.Dispose(); $$sha256.Dispose(); if ($$actualHash -ne $$expectedHash.ToLowerInvariant()) { throw 'SHA-256 verification failed for the NVM installer' }; $$signature = Get-AuthenticodeSignature -FilePath $$asset.name; if ($$signature.Status -ne 'Valid') { throw 'Authenticode signature verification failed for the NVM installer: ' + $$signature.Status }; if ($$signature.SignerCertificate.Subject -notlike '*$(NVM_SIGNER)*') { throw 'NVM installer is not signed by $(NVM_SIGNER)' }; Start-Process -FilePath ('./' + $$asset.name) -ArgumentList '/SILENT','/NORESTART','/SUPPRESSMSGBOXES' -Wait
 	@echo "NVM for Windows installed."
 	@echo "Installing latest Node.js 22.x using NVM (Windows)..."
-	@cmd /C "set PATH=%PATH%;C:\Program Files\nvm;C:\Program Files\nodejs && nvm install 22 && nvm use 22"
+	@cmd /C "set PATH=%PATH%;%LOCALAPPDATA%\Author Software\nvm;C:\Program Files\nvm;C:\Program Files\nodejs && nvm install 22 && nvm use 22"
 	@echo "Latest Node.js 22.x installed (Windows)."
 else
 	@if [ "$(UNAME_S)" = "Linux" ]; then \
@@ -71,7 +77,7 @@ endif
 install-red5:
 ifeq ($(OS),Windows_NT)
 	@echo "Downloading Red5 Server $(RED5_VERSION) (Windows)..."
-	curl -LO "https://github.com/Red5/red5-server/releases/download/v$(RED5_VERSION)/$(RED5_FILENAME)"
+	curl.exe -fLO "https://github.com/Red5/red5-server/releases/download/v$(RED5_VERSION)/$(RED5_FILENAME)"
 	@echo "Red5 Server $(RED5_VERSION) downloaded (Windows)."
 else
 	@if [ "$(UNAME_S)" = "Linux" ]; then \
